@@ -1,0 +1,711 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>资产台账</title>
+<style>
+*{box-sizing:border-box;font-family:system-ui}
+body{background:#f5f5f5;margin:0;padding:16px}
+.container{max-width:1200px;margin:0 auto}
+.tab-buttons{display:flex;gap:8px;margin-bottom:16px;flex-wrap:wrap}
+.tab-btn{padding:8px 16px;border:none;border-radius:6px;cursor:pointer;font-size:14px}
+.tab-btn.active{background:#fce7f3;color:#000}
+.tab-content{display:none;background:#fff;padding:16px;border-radius:8px;box-shadow:0 1px 3px #0002;margin-bottom:16px}
+.tab-content.show{display:block}
+
+.table-wrap{
+  overflow-x:auto;
+  -webkit-overflow-scrolling:touch;
+  border:1px solid #ccc;
+  border-radius:6px;
+}
+
+table{
+  border-collapse:collapse;
+  table-layout:auto;
+  width:auto;
+}
+
+th,td{
+  border:1px solid #ccc;
+  padding:8px 6px;
+  white-space:nowrap;
+  position:relative;
+  min-width:110px; /* 最小基准宽度 */
+}
+
+th:first-child,
+td:first-child{
+  position:sticky;
+  left:0;
+  z-index:10;
+  background:#fce7f3;
+  min-width:120px;
+}
+/* 单元格右下角差额样式 */
+.cell-diff{
+  position:absolute;
+  bottom:2px;
+  right:4px;
+  font-size:10px;
+  opacity:0.85;
+}
+.diff-plus{color:#00a82d}
+.diff-minus{color:#e53935}
+.diff-zero{color:#888}
+
+input,textarea{width:100%;padding:8px;border:1px solid #ccc;border-radius:4px;margin:4px 0}
+.btn{padding:8px 16px;border:none;border-radius:4px;cursor:pointer}
+.btn-primary{background:#fce7f3;color:#000}
+.btn-orange{background:#f97316;color:#fff}
+.btn-del{background:#e53935;color:#fff;padding:6px 10px;font-size:14px;border:none;border-radius:4px;cursor:pointer}
+
+.modal-mask{
+  position:fixed;
+  top:0;left:0;right:0;bottom:0;
+  background:rgba(0,0,0,0.5);
+  z-index:999;
+  display:none;
+  align-items:center;
+  justify-content:center;
+}
+.modal-box{
+  background:#fff;
+  width:90%;
+  max-width:420px;
+  padding:16px;
+  border-radius:8px;
+  max-height:90vh;
+  overflow-y:auto;
+}
+.modal-title{font-size:16px;font-weight:bold;margin-bottom:10px}
+.modal-list{
+  max-height:260px;
+  overflow-y:auto;
+  margin-bottom:10px;
+}
+
+/* =========修改点：删除项，文字占满剩余空间，复选框靠右对齐========= */
+.modal-item{
+  padding:8px 4px;
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  border-bottom:1px solid #eeeeee;
+}
+.modal-item label{
+  flex:1; /* label占满剩余宽度 */
+  font-size:15px;
+  white-space:nowrap;
+}
+.modal-item input[type="checkbox"]{
+  margin-left:auto; /* 强制推到最右侧 */
+}
+
+.select-all-wrap{
+  display:flex;
+  align-items:center;
+  gap:8px;
+  padding-bottom:8px;
+  border-bottom:1px solid #eee;
+  margin-bottom:8px;
+}
+
+.modal-footer{
+  display:flex;
+  gap:10px;
+  justify-content:center;
+  padding-top:12px;
+}
+
+.add-modal-form{
+  display:flex;
+  flex-direction:column;
+  gap:6px;
+}
+
+/* 居中Toast提示 */
+.toast-wrap{
+  position:fixed;
+  top:0;left:0;right:0;bottom:0;
+  background:rgba(0,0,0,0.3);
+  z-index:9999;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+}
+.toast{
+  padding:12px 24px;
+  background:#28a745;
+  color:#fff;
+  border-radius:6px;
+  box-shadow:0 2px 8px rgba(0,0,0,0.2);
+  animation:fadeIn 0.2s ease;
+}
+@keyframes fadeIn{
+  from{opacity:0;transform:scale(0.95)}
+  to{opacity:1;transform:scale(1)}
+}
+</style>
+</head>
+<body>
+<div class="container">
+  <h1>个人资产台账</h1>
+  <div class="tab-buttons">
+    <button class="tab-btn active" onclick="showTab('record')">资产记录</button>
+    <button class="tab-btn" onclick="showTab('account')">账户管理</button>
+    <button class="tab-btn" onclick="showTab('setting')">备份设置</button>
+    <button class="tab-btn" onclick="showTab('cloud')">云同步</button>
+  </div>
+
+  <div id="record" class="tab-content show">
+    <div style="margin-top:24px">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+        <select id="yearSel" onchange="onYearChange()"></select>
+        <div style="display:flex;gap:8px;align-items:center">
+          <button class="btn-del" onclick="openDeleteModal()">删除记录</button>
+          <button class="btn btn-primary" onclick="openAddModal()">新增记录</button>
+        </div>
+      </div>
+      <div class="table-wrap">
+        <table id="assetTable">
+          <thead>
+            <tr id="headerRow">
+              <th>账户</th>
+            </tr>
+          </thead>
+          <tbody id="tableBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <div id="account" class="tab-content">
+    <h3>账户管理</h3>
+    <div style="display:flex;gap:8px">
+      <input id="newAcc" placeholder="输入账户名">
+      <button class="btn btn-primary" onclick="addAccount()">新增</button>
+    </div>
+    <div id="accList"></div>
+  </div>
+
+  <div id="setting" class="tab-content">
+    <h3>备份恢复</h3>
+    <button class="btn btn-primary" onclick="exportBackup()">导出备份</button>
+    <div style="margin-top:12px">
+      <input type="file" id="backupFile" accept=".json,.csv">
+      <button class="btn btn-orange" onclick="importBackup()">导入恢复</button>
+    </div>
+  </div>
+
+  <div id="cloud" class="tab-content">
+    <h3>Cloudflare同步</h3>
+    <input id="cloudUrl" placeholder="worker地址">
+    <div style="margin-top:8px">
+      <button class="btn btn-primary" onclick="pushCloud()">推送到云端</button>
+      <button class="btn btn-orange" onclick="pullCloud()">拉取云端</button>
+    </div>
+  </div>
+</div>
+
+<!-- 删除弹窗 -->
+<div class="modal-mask" id="deleteModal">
+  <div class="modal-box">
+    <div class="modal-title">选择要删除的记录</div>
+    <div style="font-size:13px;color:#666;margin-bottom:10px">仅显示当前筛选记录，勾选后删除，删除后不可恢复</div>
+
+    <div class="select-all-wrap">
+      <input type="checkbox" id="checkAll">
+      <label for="checkAll">全选</label>
+    </div>
+
+    <div class="modal-list" id="deleteList"></div>
+
+    <div class="modal-footer">
+      <button class="btn" style="background:#ccc" onclick="closeDeleteModal()">取消</button>
+      <button class="btn btn-del" onclick="confirmDelete()">确认删除</button>
+    </div>
+  </div>
+</div>
+
+<!-- 新增记录弹窗 -->
+<div class="modal-mask" id="addModal">
+  <div class="modal-box">
+    <div class="modal-title">新增盘点记录</div>
+    <div class="add-modal-form" id="addModalForm">
+      <label>盘点日期</label>
+      <input type="date" id="addModal_date">
+      <label>备注</label>
+      <textarea id="addModal_remark"></textarea>
+      <label>大额收支</label>
+      <input type="text" id="addModal_bigFlow">
+    </div>
+    <div class="modal-footer">
+      <button class="btn" style="background:#ccc" onclick="closeAddModal()">取消</button>
+      <button class="btn btn-primary" onclick="confirmAddRecord()">确认新增</button>
+    </div>
+  </div>
+</div>
+
+<script>
+const KEY = "asset_data";
+const LAST_YEAR_KEY = "lastSelectedYear";
+const MIN_COL_WIDTH = 110; //最小列基准宽度
+let data = {
+  accounts: ["现金","大宝[6227]","小宝[0649]","四里[6227]","大微[6227]","小微[6227]","建行[1759]","邮储[8535]","中国[4939]","农信[4399]","农信[7160]","农业[9930]","网商[5165]"],
+  records: []
+};
+
+// 居中Toast提示，1秒自动消失
+function showToast(msg){
+  const wrap = document.createElement('div');
+  wrap.className = 'toast-wrap';
+  const toast = document.createElement('div');
+  toast.className = 'toast';
+  toast.innerText = msg;
+  wrap.appendChild(toast);
+  document.body.appendChild(wrap);
+  setTimeout(()=>{
+    wrap.remove();
+  },400);
+}
+
+function showTab(id){
+  document.querySelectorAll(".tab-content").forEach(d=>d.classList.remove("show"));
+  document.querySelectorAll(".tab-btn").forEach(b=>b.classList.remove("active"));
+  document.getElementById(id).classList.add("show");
+  event.target.classList.add("active");
+}
+
+function save(){
+  try{
+    localStorage.setItem(KEY,JSON.stringify(data));
+  }catch(e){
+    showToast("⚠️本地file模式，localStorage不可用！请使用导出备份保存数据");
+  }
+}
+
+function renderAccList(){
+  const dom = document.getElementById("accList");
+  dom.innerHTML = "";
+  data.accounts.forEach((name,i)=>{
+    dom.innerHTML+=`<div style="display:flex;justify-content:space-between;padding:4px 0;border-bottom:1px solid #eee">
+      <span>${name}</span>
+      <button onclick="delAcc(${i})">删除</button>
+    </div>`
+  })
+}
+
+function addAccount(){
+  const n = document.getElementById("newAcc").value.trim();
+  if(!n)return showToast("请输入账户名");
+  if(data.accounts.includes(n))return showToast("已存在");
+  data.accounts.push(n);
+  document.getElementById("newAcc").value="";
+  save();renderAccList();
+}
+
+function delAcc(idx){
+  data.accounts.splice(idx,1);
+  save();renderAccList();
+}
+
+function openAddModal(){
+  const formDom = document.getElementById("addModalForm");
+  const oldInputs = formDom.querySelectorAll(".acc-input-wrap");
+  oldInputs.forEach(el=>el.remove());
+
+  document.getElementById("addModal_date").value = new Date().toISOString().split("T")[0];
+  document.getElementById("addModal_remark").value = "";
+  document.getElementById("addModal_bigFlow").value = "";
+
+  data.accounts.forEach(accName=>{
+    const wrap = document.createElement("div");
+    wrap.className = "acc-input-wrap";
+    wrap.innerHTML = `
+      <label>${accName}(元)</label>
+      <input type="number" step="0.01" data-acc="${accName}" placeholder="0">
+    `;
+    formDom.insertBefore(wrap, document.getElementById("addModal_remark"));
+  })
+
+  document.getElementById("addModal").style.display="flex";
+}
+function closeAddModal(){
+  document.getElementById("addModal").style.display="none";
+}
+
+function confirmAddRecord(){
+  const d = document.getElementById("addModal_date").value;
+  if(!d)return showToast("请选择盘点日期");
+  // ✅修复：读取备注输入框的值
+  const remark = document.getElementById("addModal_remark").value.trim();
+  const big = document.getElementById("addModal_bigFlow").value.trim();
+
+  const obj = {};
+  let total=0;
+  document.querySelectorAll("#addModalForm [data-acc]").forEach(i=>{
+    const v = parseFloat(i.value)||0;
+    obj[i.dataset.acc]=v;
+    total+=v;
+  })
+
+  data.records.push({
+    date:d,
+    accounts:obj,
+    total:Number(total.toFixed(2)),
+    remark:remark, // ✅修复：把备注存入记录
+    bigFlow:big
+  });
+  data.records.sort((a,b)=>new Date(a.date)-new Date(b.date));
+  save();
+  renderYearSel();
+  renderTable();
+  closeAddModal();
+  showToast("✅新增记录成功");
+}
+
+function onYearChange(){
+  const sel = document.getElementById("yearSel");
+  localStorage.setItem(LAST_YEAR_KEY, sel.value);
+  renderTable();
+}
+
+function renderYearSel(){
+  const sel = document.getElementById("yearSel");
+  const lastSaved = localStorage.getItem(LAST_YEAR_KEY) || "all";
+
+  const s=new Set();
+  data.records.forEach(r=>s.add(new Date(r.date).getFullYear()));
+  const ys = Array.from(s).sort((a,b)=>b-a);
+  sel.innerHTML="";
+  const optAll = document.createElement("option");
+  optAll.value = "all";
+  optAll.textContent = "全部";
+  sel.appendChild(optAll);
+
+  ys.forEach(y=>{
+    const opt=document.createElement("option");
+    opt.value=y;opt.textContent=y;
+    sel.appendChild(opt);
+  })
+  sel.value = lastSaved;
+}
+
+// 【核心：动态计算每一列宽度】
+function adjustColumnWidths(){
+  const table = document.getElementById("assetTable");
+  const ths = table.querySelectorAll("thead th");
+  // 收集每一列所有单元格（th+td）
+  const colCells = [];
+  ths.forEach((_,colIdx)=>{
+    const cells = table.querySelectorAll(`tr > *:nth-child(${colIdx+1})`);
+    colCells.push(Array.from(cells));
+  });
+
+  colCells.forEach((cells)=>{
+    let maxContentWidth = 0;
+    cells.forEach(cell=>{
+      // scrollWidth = 内容实际占用宽度（包含padding，不含border）
+      maxContentWidth = Math.max(maxContentWidth, cell.scrollWidth);
+    });
+    // 规则：如果内容大于最小宽度，就设置为内容宽度；否则保持min-width
+    const targetW = Math.max(MIN_COL_WIDTH, maxContentWidth);
+    // 给该列所有单元格设置width
+    cells.forEach(cell=>{
+      cell.style.width = `${targetW}px`;
+    });
+  });
+}
+
+function renderTable(){
+  const yearVal = document.getElementById("yearSel").value;
+  let list;
+  if(yearVal === "all"){
+    list = [...data.records].sort((a,b)=>new Date(a.date)-new Date(b.date));
+  }else{
+    const y = Number(yearVal);
+    list = data.records.filter(r=>new Date(r.date).getFullYear()===y).sort((a,b)=>new Date(a.date)-new Date(b.date));
+  }
+
+  const headerRow = document.getElementById("headerRow");
+  const tDom = document.getElementById("tableBody");
+
+  headerRow.innerHTML = `<th>账户</th>`;
+  list.forEach((r)=>{
+    const showDate = r.date.slice(5);
+    const th = document.createElement("th");
+    th.textContent = showDate;
+    headerRow.appendChild(th);
+  })
+
+  tDom.innerHTML = "";
+
+  data.accounts.forEach(acc=>{
+    let tr=document.createElement("tr");
+    tr.innerHTML = `<td>${acc}</td>`;
+    list.forEach((rec, idx)=>{
+      const td = document.createElement("td");
+      const curVal = rec.accounts[acc]??0;
+      td.textContent = curVal;
+
+      if(idx > 0){
+        const prevVal = list[idx-1].accounts[acc]??0;
+        const diff = Math.round(curVal - prevVal);
+        let diffText, cls;
+        if(diff > 0){
+          diffText = `+${diff}`;
+          cls = "diff-plus";
+        }else if(diff < 0){
+          diffText = `${diff}`;
+          cls = "diff-minus";
+        }else{
+          diffText = "0";
+          cls = "diff-zero";
+        }
+        td.innerHTML += `<span class="cell-diff ${cls}">${diffText}</span>`;
+      }
+      tr.appendChild(td);
+    })
+    tDom.appendChild(tr);
+  })
+
+  let trTotal = document.createElement("tr");
+  trTotal.style.background="#fff8cc";
+  trTotal.innerHTML = `<td>总资产</td>`;
+  list.forEach(r=>{
+    const td = document.createElement("td");
+    const val = r.total;
+    td.textContent = val;
+    trTotal.appendChild(td);
+  })
+  tDom.appendChild(trTotal);
+
+  let trDiff = document.createElement("tr");
+  trDiff.innerHTML = `<td>上期差额</td>`;
+  for(let i=0;i<list.length;i++){
+    const td = document.createElement("td");
+    if(i===0){
+      td.textContent = "-";
+    }else{
+      const dif = (list[i].total - list[i-1].total).toFixed(2);
+      if(dif == "0.00"){
+        td.innerHTML = `<span style="color:#888">0.00</span>`;
+      }else{
+        td.textContent = dif;
+        if(Number(dif)>0) td.style.color="green";
+        if(Number(dif)<0) td.style.color="red";
+      }
+    }
+    trDiff.appendChild(td);
+  }
+  tDom.appendChild(trDiff);
+
+  let trRemark = document.createElement("tr");
+  trRemark.innerHTML = `<td>备注</td>`;
+  list.forEach(r=>{
+    const td = document.createElement("td");
+    td.textContent = r.remark||"";
+    trRemark.appendChild(td);
+  })
+  tDom.appendChild(trRemark);
+
+  let trBig = document.createElement("tr");
+  trBig.innerHTML = `<td>大额收支</td>`;
+  list.forEach(r=>{
+    const td = document.createElement("td");
+    td.textContent = r.bigFlow||"";
+    trBig.appendChild(td);
+  })
+  tDom.appendChild(trBig);
+
+  // DOM渲染完成后，执行动态列宽计算
+  requestAnimationFrame(()=>{
+    adjustColumnWidths();
+  });
+}
+
+window.addEventListener("resize", ()=>{
+  renderTable();
+})
+
+function openDeleteModal(){
+  const box = document.getElementById("deleteList");
+  box.innerHTML = "";
+  document.getElementById("checkAll").checked = false;
+
+  const yearVal = document.getElementById("yearSel").value;
+  let showList;
+  if(yearVal === "all"){
+    showList = [...data.records].sort((a,b)=>new Date(a.date)-new Date(b.date));
+  }else{
+    const y = Number(yearVal);
+    showList = data.records.filter(r=>new Date(r.date).getFullYear()===y).sort((a,b)=>new Date(a.date)-new Date(b.date));
+  }
+
+  if(showList.length === 0){
+    showToast("当前筛选没有可删除的记录");
+    return;
+  }
+
+  showList.forEach((rec, showIndex)=>{
+    const realIndex = data.records.indexOf(rec);
+    const div = document.createElement("div");
+    div.className="modal-item";
+
+    const label = document.createElement("label");
+    label.textContent = `${rec.date} ｜ 总金额：${rec.total.toFixed(2)}元`;
+    label.setAttribute("for", `del_${showIndex}`);
+
+    const checkbox = document.createElement("input");
+    checkbox.type = "checkbox";
+    checkbox.dataset.realIndex = realIndex;
+    checkbox.id = `del_${showIndex}`;
+
+    div.appendChild(label);
+    div.appendChild(checkbox);
+    box.appendChild(div);
+  })
+
+  document.getElementById("checkAll").onchange = function(){
+    const allBoxes = document.querySelectorAll("#deleteList input[type=checkbox]");
+    allBoxes.forEach(cb=>cb.checked = this.checked);
+  }
+
+  document.getElementById("deleteModal").style.display="flex";
+}
+
+function closeDeleteModal(){
+  document.getElementById("deleteModal").style.display="none";
+}
+
+function confirmDelete(){
+  const checkboxes = document.querySelectorAll("#deleteList input[type=checkbox]:checked");
+  if(checkboxes.length===0){
+    showToast("请勾选要删除的记录");
+    return;
+  }
+
+  const delIndexes = Array.from(checkboxes)
+    .map(cb => Number(cb.dataset.realIndex))
+    .sort((a,b)=>b-a);
+
+  delIndexes.forEach(i=>{
+    data.records.splice(i, 1);
+  })
+
+  save();
+  closeDeleteModal();
+  renderYearSel();
+  renderTable();
+  showToast("✅删除成功");
+}
+
+// ========== CSV / JSON 导出导入 ==========
+function exportBackup(){
+  const fmt = prompt("请选择导出格式：\n输入 json 导出JSON\n输入 csv 导出CSV","json");
+  if(!fmt) return;
+  if(fmt.toLowerCase()==="json"){
+    const blob = new Blob([JSON.stringify(data,null,2)],{type:"application/json"});
+    const url = URL.createObjectURL(blob);
+    const a=document.createElement("a");
+    a.href=url;a.download="资产台账备份.json";a.click();
+    URL.revokeObjectURL(url);
+    showToast("已导出JSON备份");
+  }else if(fmt.toLowerCase()==="csv"){
+    const headers = ["日期",...data.accounts,"总资产","备注","大额收支"];
+    let csvLines = [headers.join(",")];
+    data.records.forEach(r=>{
+      const row = [
+        r.date,
+        ...data.accounts.map(acc=>r.accounts[acc]??0),
+        r.total,
+        r.remark||"",
+        r.bigFlow||""
+      ];
+      csvLines.push(row.join(","));
+    });
+    const csvText = csvLines.join("\n");
+    const blob = new Blob([csvText],{type:"text/csv;charset=utf-8"});
+    const url = URL.createObjectURL(blob);
+    const a=document.createElement("a");
+    a.href=url;a.download="资产台账备份.csv";a.click();
+    URL.revokeObjectURL(url);
+    showToast("已导出CSV备份");
+  }else{
+    showToast("格式只能输入 json 或 csv");
+  }
+}
+
+function importBackup(){
+  const f = document.getElementById("backupFile").files[0];
+  if(!f)return showToast("请选择文件");
+  const r = new FileReader();
+  r.onload=e=>{
+    try{
+      const content = e.target.result;
+      if(f.name.endsWith(".json")){
+        data = JSON.parse(content);
+      }else if(f.name.endsWith(".csv")){
+        const lines = content.split(/\r?\n/).filter(l=>l.trim());
+        const header = lines[0].split(",");
+        const accList = header.slice(1,header.length-3);
+        const records = [];
+        for(let i=1;i<lines.length;i++){
+          const cols = lines[i].split(",");
+          const date = cols[0];
+          const accounts = {};
+          accList.forEach((acc,idx)=>{
+            accounts[acc] = parseFloat(cols[idx+1])||0;
+          });
+          const total = parseFloat(cols[cols.length-3])||0;
+          const remark = cols[cols.length-2]||"";
+          const bigFlow = cols[cols.length-1]||"";
+          records.push({date,accounts,total,remark,bigFlow});
+        }
+        data = {accounts:accList,records:records};
+      }else{
+        throw new Error("不支持的文件后缀");
+      }
+      save();renderAll();showToast("恢复成功");
+    }catch(err){
+      showToast("文件解析失败："+err.message);
+    }
+  }
+  r.readAsText(f);
+}
+
+async function pushCloud(){
+  const u=document.getElementById("cloudUrl").value.trim();
+  if(!u)return showToast("填worker地址");
+  try{
+    const res = await fetch(u,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(data)});
+    showToast(res.ok?"推送成功":"推送失败");
+  }catch(e){showToast("网络错误："+e.message)}
+}
+
+async function pullCloud(){
+  const u=document.getElementById("cloudUrl").value.trim();
+  if(!u)return showToast("填worker地址");
+  try{
+    const res = await fetch(u);
+    const d = await res.json();
+    data=d;save();renderAll();showToast("拉取完成");
+  }catch(e){showToast("网络错误："+e.message)}
+}
+
+function renderAll(){
+  renderAccList();
+  renderYearSel();
+  renderTable();
+}
+
+(function(){
+  const s = localStorage.getItem(KEY);
+  if(s)data=JSON.parse(s);
+  renderAll();
+})();
+</script>
+</body>
+</html>
